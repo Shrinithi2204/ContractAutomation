@@ -207,20 +207,39 @@
       {% set show_excel = report is defined and report|rejectattr('status','equalto','Generated')|list|length > 0 %}
       <div class="page-heading">
         <h1 id="results-title" tabindex="-1">Results</h1>
-        <p>{% if show_excel %}Download the updated Excel file to review errors, correct any issues, and re-upload it without regenerating previously completed documents. {% endif %}Results stay available in this browser for one hour while the app runs.</p>
+        <p>{% if show_excel %}Download the updated Excel file to review errors, correct any issues, and re-upload it without regenerating previously completed documents. {% endif %}Each batch stays available in this browser for one hour while the app runs.</p>
       </div>
       {{ feedback('results') }}
       {% if report is defined %}
+        <section class="card batch-history" aria-labelledby="history-title">
+          <div class="card-heading"><h2 id="history-title">Batch history <span class="count">{{ batches|length }}</span></h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Batch</th><th scope="col">Generated at</th><th scope="col">Template</th><th scope="col">Documents</th><th scope="col">View</th></tr></thead>
+              <tbody>
+                {% for key, item in batches.items() %}
+                  <tr>
+                    <td>Batch {{ item.number }}</td>
+                    <td><time datetime="{{ item.generated_at.isoformat(timespec='seconds') }}">{{ item.generated_at.strftime('%d %b %Y, %H:%M:%S') }}</time></td>
+                    <td>{{ item.template_name }}</td>
+                    <td>{{ item.contracts|length }} of {{ item.report|length }}</td>
+                    <td>{% if key == bid %}<strong aria-current="true">Showing</strong>{% else %}<a class="download-link" href="{{ url_for('home', view='results', batch=key) }}" aria-label="View batch {{ item.number }}">View</a>{% endif %}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
         {% if blank_tags %}
           <div class="notice notice--warning" role="status">
             <p><strong>Left blank on every document</strong> {{ blank_tags|join(', ') }}</p>
           </div>
         {% endif %}
-        <div class="actions exports">{% if contracts %}<a class="button button--primary" href="/download/{{ sid }}">Download all DOCX (ZIP)</a>{% endif %}{% if show_excel %}<a class="button button--secondary" href="/status/{{ sid }}">Download updated Excel</a>{% endif %}</div>
+        <div class="actions exports">{% if contracts %}<a class="button button--primary" href="/download/{{ bid }}">Download all DOCX (ZIP)</a>{% endif %}{% if show_excel %}<a class="button button--secondary" href="/status/{{ bid }}">Download updated Excel</a>{% endif %}</div>
         <section class="card results-card" data-created="{{ contracts|length }}" aria-labelledby="batch-title">
           <div class="card-heading">
             <div>
-              <h2 id="batch-title">Batch summary</h2>
+              <h2 id="batch-title">Batch {{ batch.number }} summary</h2>
               <p>{{ contracts|length }} generated / {{ report|selectattr("status","equalto","Error")|list|length }} errors / {{ report|selectattr("status","equalto","Skipped")|list|length }} skipped <span aria-hidden="true">·</span> {{ report|length }} candidates</p>
             </div>
             {% if contracts %}
@@ -236,7 +255,7 @@
             <input class="results-search" type="search" name="job_id" data-result-search aria-label="Job ID" placeholder="Job ID">
             <button class="button button--secondary" type="submit">Search</button>
           </form>
-          <form id="selected-contracts" action="{{ url_for('download_selected', sid=sid) }}" method="post" data-results-form>
+          <form id="selected-contracts" action="{{ url_for('download_selected', bid=bid) }}" method="post" data-results-form>
             <div class="table-wrap">
               <table class="results-table">
                 <colgroup>
@@ -283,7 +302,7 @@
                       </td>
                       <td>
                         {% if row.filename %}
-                          <a class="download-link" href="{{ url_for('download_one', sid=sid, filename=row.filename) }}" aria-label="Download contract for {{ row.name }}"><span aria-hidden="true">↓</span> DOCX</a>
+                          <a class="download-link" href="{{ url_for('download_one', bid=bid, filename=row.filename) }}" aria-label="Download contract for {{ row.name }}"><span aria-hidden="true">↓</span> DOCX</a>
                         {% else %}
                           <span class="muted" aria-label="No contract">—</span>
                         {% endif %}
@@ -297,8 +316,9 @@
           </form>
         </section>
         <div class="result-actions">
-          <a class="button button--secondary" href="{{ view_url('details') }}" data-view-link="details"><span aria-hidden="true">←</span> Edit field mapping</a>
-          <form method="post" action="/clear/{{ sid }}"><button class="button button--secondary">Clear batch and start over</button></form>
+          {% if can_edit %}<a class="button button--secondary" href="{{ url_for('details', sid=batch.sid) }}"><span aria-hidden="true">←</span> Edit field mapping</a>{% endif %}
+          <a class="button button--secondary" href="{{ url_for('home') }}?view=upload">Back to upload</a>
+          <form method="post" action="{{ url_for('delete_batch', bid=bid) }}" onsubmit="return confirm('Delete this batch and its documents?')"><button class="button button--secondary">Delete this batch</button></form>
         </div>
       {% else %}
         <div class="card empty-state">
