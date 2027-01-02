@@ -434,9 +434,8 @@ td:last-child, th:last-child { padding-right: 24px; }
 @media(max-width:850px){.settings,.profile-grid{grid-template-columns:1fr}.setup small{display:block;float:none}}
 .site-header{position:sticky;top:0;z-index:20}
 html{scroll-padding-top:125px}
-.vault{padding:clamp(18px,3vw,36px)}
 .vault-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:18px}
-.slot{border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0;background:#f8faff}
+.slot{border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0;background:#fff}
 .slot .actions{justify-content:flex-start}
 .slot .state{color:var(--blue);font-weight:600}
 .slot .chosen{overflow-wrap:anywhere}
@@ -484,3 +483,46 @@ html{scroll-padding-top:125px}
 #changed-settings li+li{margin-top:4px}
 #repeat-info p{margin:0}
 #repeat-info p+p,#repeat-info ul[hidden]+p{margin-top:10px}
+
+.batch-history { overflow: hidden; margin-bottom: 18px; }
+.batch-history .card-heading { padding: 21px 24px; }
+.batch-history .table-wrap { max-height: 280px; overflow: auto; }
+.batch-history table { width: 100%; min-width: 600px; }
+.batch-history th, .batch-history td { padding: 10px 14px; text-align: left; }
+.batch-history th:first-child, .batch-history td:first-child { padding-left: 24px; }
+
+.vault-heading{position:relative;padding-right:44px}
+.vault p{margin:14px 0;color:var(--muted);font-size:.92rem}
+.vault .slot .state{color:var(--blue)}
+.vault-info{position:absolute;top:8px;right:0}
+.vault-info__button{width:30px;height:30px;border-radius:50%;border:2px solid var(--blue);background:#fff;color:var(--blue);font:italic 700 1rem Georgia,serif;cursor:help}
+.vault-info__panel{position:absolute;top:100%;right:0;z-index:15;width:min(380px,75vw);padding:4px 18px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px rgba(16,31,56,.18);visibility:hidden;opacity:0;transition:opacity .15s,visibility .15s}
+.vault-info:hover .vault-info__panel,.vault-info:focus-within .vault-info__panel{visibility:visible;opacity:1}
+.vault-grid+#vault-feedback+.button{margin-top:6px}
+
+.slot h2{font-size:1.45rem}
+.slot h3{margin:20px 0 12px;font-size:1.1rem}
+.vault input.dropzone__input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.vault label.dropzone{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-height:84px;padding:16px;border:2px dashed #9db8e6;border-radius:10px;background:var(--soft-blue);text-align:center;font-weight:500;cursor:pointer}
+.dropzone:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.dropzone.dropzone--over{border-color:var(--blue);background:#dbe8fc}
+.dropzone svg,.file-row svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.dropzone+h3{border-top:1px solid var(--line);padding-top:18px}
+.file-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:320px;overflow:auto}
+.file-row{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:#f9fbfe}
+.file-row--active{border-color:#9db8e6;background:var(--soft-blue)}
+.file-row button{display:flex;align-items:center;gap:9px;border:0;background:none;padding:14px 16px}
+.file-row__pick{flex:1;min-width:0;text-align:left;color:var(--ink)}
+.file-row__pick span{overflow-wrap:anywhere}
+.file-row__pick em{font-style:normal;font-size:.78rem;color:var(--blue);border:1px solid #bcd0f0;border-radius:999px;padding:1px 9px;background:#dfeafc}
+.file-row__delete{color:#a82e23}
+.slot button[data-action=use]{margin-top:2px}
+.vault .button[data-view-link]{margin-top:18px}
+
+.vault-lockbar{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.92rem;color:var(--muted)}
+#secret-again{width:100%;display:block;border:1px solid #afc1dc;border-radius:8px;padding:12px;margin:6px 0}
+.vault .page-heading{margin-bottom:8px;padding-top:0;padding-bottom:0}
+.vault .page-heading p{margin:8px 0 0}
+.vault-lockbar{min-height:0;margin-bottom:12px}
+.vault #vault-feedback{min-height:0;margin:0 0 12px}
+.vault #vault-feedback:empty{margin:0}

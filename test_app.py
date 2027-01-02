@@ -16,6 +16,7 @@ class BatchTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.addCleanup(setattr,app,'LOCAL',app.LOCAL)
         self.addCleanup(app.SESSIONS.clear)
+        self.addCleanup(app.BATCHES.clear)
         app.LOCAL = Path(folder.name)
         self.client = app.app.test_client()
         self.client.post('/profile',data=app.load(SAMPLES/'company.json'))
@@ -32,19 +33,21 @@ class BatchTests(unittest.TestCase):
         if retry:
             form['regenerate']='yes'
         r=self.client.post('/generate/'+sid,data=form)
-        self.assertIn(b'Batch summary',r.data)
-        needs_excel = any(item['status'] != 'Generated' for item in d['results']['report'])
+        self.assertIn(b' summary</h2>',r.data)
+        self.bid=next(reversed(app.BATCHES))
+        b=app.BATCHES[self.bid]
+        needs_excel = any(item['status'] != 'Generated' for item in b['report'])
         self.assertEqual(b'Download updated Excel' in r.data, needs_excel)
         guidance = b'Download the updated Excel file to review errors, correct any issues, and re-upload it without regenerating previously completed documents. ' if needs_excel else b''
-        self.assertIn(b'<p>' + guidance + b'Results stay available in this browser for one hour while the app runs.</p>', r.data)
-        self.assertEqual(b'Download all DOCX' in r.data, bool(d['contracts']))
-        return sid,d
+        self.assertIn(b'<p>' + guidance + b'Each batch stays available in this browser for one hour while the app runs.</p>', r.data)
+        self.assertEqual(b'Download all DOCX' in r.data, bool(b['contracts']))
+        return sid,b
 
     def test_templates_and_downloads(self):
         for key in app.library():
             sid,d=self.batch(key=key)
             self.assertEqual(len(d['contracts']),10)
-            url='/download/'+sid
+            url='/download/'+self.bid
             z=ZipFile(io.BytesIO(self.client.get(url).data))
             self.assertEqual(len(z.namelist()),10)
             first=z.namelist()[0]
@@ -56,25 +59,46 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(self.client.get(url+'/'+first).data,doc)
             selected=self.client.post(url+'/selected',data={'filename':first})
             self.assertEqual(ZipFile(io.BytesIO(selected.data)).namelist(),[first])
-            self.client.post('/clear/'+sid)
+            self.client.post('/batch/'+self.bid+'/delete')
+            self.assertNotIn(sid,app.SESSIONS)
             self.assertEqual(self.client.get(url).status_code,404)
 
     def test_blank_profile_and_restore(self):
         self.client.post('/profile',data={'clear':'1'})
         sid,d=self.batch()
         self.assertEqual(len(d['contracts']),10)
-        self.assertIn(sid.encode(),self.client.get('/?view=results').data)
+        bid=self.bid
+        self.assertIn(bid.encode(),self.client.get('/?view=results').data)
         other=app.app.test_client()
-        for prefix in ['/status/','/download/','/details/']:
-            self.assertEqual(other.get(prefix+sid).status_code,404)
+        for url in ['/status/'+bid,'/download/'+bid,'/details/'+sid]:
+            r=other.get(url)
+            self.assertNotIn(b'mapping-form" data',r.data)
+        for url in ['/status/'+bid,'/download/'+bid]:
+            self.assertEqual(other.get(url).status_code,404)
         d['created']-=3601
-        self.assertNotIn(sid.encode(),self.client.get('/').data)
-        self.assertEqual(self.client.get('/status/'+sid).status_code,404)
+        self.assertNotIn(bid.encode(),self.client.get('/').data)
+        self.assertEqual(self.client.get('/status/'+bid).status_code,404)
+
+    def test_batch_history(self):
+        self.batch()
+        first=self.bid
+        self.batch('Candidates_mixed')
+        second=self.bid
+        html=self.client.get('/?view=results').data
+        self.assertIn(b'Batch 2 summary',html)
+        self.assertIn(first.encode(),html)
+        older=self.client.get('/?view=results&batch='+first).data
+        self.assertIn(b'Batch 1 summary',older)
+        for bid,count in ((first,10),(second,6)):
+            z=ZipFile(io.BytesIO(self.client.get('/download/'+bid).data))
+            self.assertEqual(len(z.namelist()),count)
+        self.client.post('/batch/'+second+'/delete')
+        self.assertEqual(list(app.BATCHES),[first])
 
     def test_retry(self):
         sid,d=self.batch('Candidates_mixed')
         self.assertEqual(len(d['contracts']),6)
-        raw=self.client.get('/status/'+sid).data
+        raw=self.client.get('/status/'+self.bid).data
         book=load_workbook(io.BytesIO(raw))
         sheet=book.active
         self.assertEqual([c.value for c in sheet['D'][1:]],['Generated']*6+['Error']*3+['Generated'])

@@ -95,6 +95,8 @@ BASE = Path(__file__).resolve().parent
 LOCAL = BASE/'local'
 DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 SESSIONS = {}
+BATCHES = {}  # one entry per Generate click, kept in memory only
+BATCH_TTL = 3600  # seconds a batch stays in Results
 FIELDS = dict(company_name='Company name',company_address='Office address',
               hr_representative_name='HR representative',hr_representative_title='HR job title',
               hr_email='HR email',governing_jurisdiction='Governing jurisdiction',dispute_venue='Dispute venue')
@@ -125,9 +127,13 @@ def housekeeping():
     for key,item in list(SESSIONS.items()):
         if time.monotonic()-item['created']>3600:
             SESSIONS.pop(key,None)
-    sid = (request.view_args or {}).get('sid')
-    if sid in SESSIONS and session.get('owner') != SESSIONS[sid]['owner']:
-        abort(404)
+    for key,item in list(BATCHES.items()):
+        if time.monotonic()-item['created']>BATCH_TTL:
+            BATCHES.pop(key,None)
+    args = request.view_args or {}
+    for store,key in ((SESSIONS,args.get('sid')),(BATCHES,args.get('bid'))):
+        if key in store and session.get('owner') != store[key]['owner']:
+            abort(404)
 
 
 @app.after_request
@@ -139,7 +145,22 @@ def no_cache(response):
     return response
 
 
+def owned_batches():
+    """This browser's batches, newest first."""
+    owner = session.get('owner')
+    return {k:b for k,b in reversed(BATCHES.items()) if b['owner']==owner}
+
+
 def page(step='upload', errors=(), **data):
+    batches = owned_batches()
+    bid = request.args.get('batch')
+    if bid not in batches:
+        bid = next(iter(batches),None)
+    if bid:
+        chosen = batches[bid]
+        data.update(bid=bid,batch=chosen,report=chosen['report'],contracts=chosen['contracts'],
+                    blank_tags=chosen['blank_tags'],can_edit=chosen['sid'] in SESSIONS)
+    data['batches'] = batches
     return render_template('index.html',step=step,errors=errors,library=library(),
                            profile=load(LOCAL/'profile.json'),fields=FIELDS,sample=load(BASE/'samples'/'company.json'),**data)
 
@@ -263,8 +284,7 @@ def upload():
     SESSIONS[sid] = dict(owner=session.setdefault('owner',uuid.uuid4().hex),created=time.monotonic(),book=original.getvalue(),candidates=candidates,
         jobs={r['job_id']:r for r in jobs.values()},profile=profile,columns=sources,
         options=options,defaults=defaults,choices=choices,manual=manual,template=raw,name=name,key=key,
-        digest=batch_digest(candidates,jobs),template_digest=hashlib.sha256(raw).hexdigest(),
-        contracts={},results={})
+        digest=batch_digest(candidates,jobs),template_digest=hashlib.sha256(raw).hexdigest())
     return details_page(sid)
 
 
@@ -275,8 +295,7 @@ def details_page(sid,errors=(),step='details'):
                 candidate_count=len(d['candidates']),columns=d['columns'],choices=d['choices'],
                 manual_tags=d['manual'],matched_tags=sorted(set(d['choices'])-set(d['manual'])),
                 template_name=d['name'],used_profile=d['profile'],
-                previous=sum(r.get('generation_status','').lower()=='generated' for r in d['candidates'].values()),
-                **d['results'])
+                previous=sum(r.get('generation_status','').lower()=='generated' for r in d['candidates'].values()))
 
 
 @app.get('/details/<sid>')
@@ -287,12 +306,16 @@ def details(sid):
     return details_page(sid,step=view if view in ('upload','results','database') else 'details')
 
 
-@app.post('/clear/<sid>')
-def clear(sid):
-    if session.get('latest')==sid:
-        session.pop('latest',None)
-    SESSIONS.pop(sid,None)
-    return redirect('/')
+@app.post('/batch/<bid>/delete')
+def delete_batch(bid):
+    batch = BATCHES.pop(bid,None) or abort(404)
+    sid = batch['sid']
+    # Drop the uploaded data once no batch needs it
+    if not any(b['sid']==sid for b in BATCHES.values()):
+        SESSIONS.pop(sid,None)
+        if session.get('latest')==sid:
+            session.pop('latest')
+    return redirect('/?view=results')
 
 
 def parse_date(value):
@@ -364,18 +387,30 @@ def generate(sid):
             item['problem']=str(e)
         except Exception:
             item['problem']='Document generation failed. Check template and row.'
-    d['contracts'] = contracts
-    d['results'] = dict(report=report,contracts=contracts,blank_tags=[k for k,c in choices.items() if c['source']=='blank'])
-    d['xlsx'] = status_copy(load_workbook(io.BytesIO(d["book"])),report,d['name'])
+    xlsx = status_copy(load_workbook(io.BytesIO(d["book"])),report,d['name'])
+    session['batch_count'] = session.get('batch_count',0)+1
+    BATCHES[uuid.uuid4().hex] = dict(owner=d['owner'],sid=sid,created=time.monotonic(),
+        number=session['batch_count'],generated_at=datetime.now().astimezone(),template_name=d['name'],
+        report=report,contracts=contracts,xlsx=xlsx,
+        blank_tags=[k for k,c in choices.items() if c['source']=='blank'])
     session['latest']=sid
     d['created']=time.monotonic()
     return details_page(sid,step='results')
 
 
-@app.get('/status/<sid>')
-def status(sid):
-    raw = SESSIONS.get(sid,{}).get('xlsx') or abort(404)
-    return send_file(io.BytesIO(raw),as_attachment=True,download_name='Candidates_updated.xlsx',
+def get_batch(bid):
+    return BATCHES.get(bid) or abort(404)
+
+
+def file_stamp(batch):
+    return f"batch{batch['number']}_{batch['generated_at']:%Y%m%d-%H%M%S}"
+
+
+@app.get('/status/<bid>')
+def status(bid):
+    batch = get_batch(bid)
+    return send_file(io.BytesIO(batch['xlsx']),as_attachment=True,
+                     download_name=f'Candidates_updated_{file_stamp(batch)}.xlsx',
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
@@ -389,25 +424,27 @@ def download_zip(contracts, archive_name):
                      mimetype="application/zip")
 
 
-@app.get("/download/<sid>")
-def download_all(sid):
-    contracts = SESSIONS.get(sid, {}).get("contracts") or abort(404)
-    return download_zip(contracts, "intern_contracts.zip")
+@app.get("/download/<bid>")
+def download_all(bid):
+    batch = get_batch(bid)
+    contracts = batch["contracts"] or abort(404)
+    return download_zip(contracts, f"intern_contracts_{file_stamp(batch)}.zip")
 
 
-@app.post("/download/<sid>/selected")
-def download_selected(sid):
-    contracts = SESSIONS.get(sid, {}).get("contracts") or abort(404)
+@app.post("/download/<bid>/selected")
+def download_selected(bid):
+    batch = get_batch(bid)
+    contracts = batch["contracts"] or abort(404)
     filenames = request.form.getlist("filename")
     if not filenames or any(name not in contracts for name in filenames):
         abort(400)
     return download_zip({name: contracts[name] for name in filenames},
-                        "selected_intern_contracts.zip")
+                        f"selected_intern_contracts_{file_stamp(batch)}.zip")
 
 
-@app.get("/download/<sid>/<filename>")
-def download_one(sid, filename):
-    content = SESSIONS.get(sid, {}).get("contracts", {}).get(filename) or abort(404)
+@app.get("/download/<bid>/<filename>")
+def download_one(bid, filename):
+    content = get_batch(bid)["contracts"].get(filename) or abort(404)
     return send_file(io.BytesIO(content), as_attachment=True, download_name=filename,
                      mimetype=DOCX_TYPE)
 

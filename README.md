@@ -1,6 +1,6 @@
-# Internship Documents · OP V4
+# Internship Documents
 
-Generate Word documents for approved interns. The program links each candidate to a role by job_id. It does not select candidates or send emails.
+Generate Word internship documents for approved candidates. The program links each candidate to a role by job_id. It does not select candidates or send emails.
 
 ## Run on a Mac (Python 3.10 or later)
 
@@ -21,7 +21,7 @@ On Windows, create the environment with py -m venv .venv and activate with .venv
 2. In New batch, select samples/Candidates.xlsx and samples/Jobs.xlsx. Keep template3.docx (internship offer letter) selected.
 3. Click **Continue to mapping**. The sample matches every field. Check the company name and select **Generate documents**. Expect 10 letters. Check I101 for Mina Tan, Data Analyst Intern, SGD 1500 per month.
 4. Download a single DOCX, selected documents or the entire ZIP. When all rows are Generated, the updated Excel button is hidden.
-5. Save downloads before clearing a batch. To test the Excel download, follow the mixed example below.
+5. Save downloads before deleting a batch. To test the Excel download, follow the mixed example below.
 
 ## Error and retry demonstration
 
@@ -35,16 +35,17 @@ In the downloaded copy, set B8 to J01, H9 to 1400 and F10 to 2027-07-30. Save an
 - Save profile changes before continuing to mapping. Saving a profile or adding a template keeps the panels open and preserves selected spreadsheets. A batch uses the profile snapshot from upload. Test profile reuse by changing the company name, saving and generating from the fresh Candidates.xlsx again.
 - XLSX or UTF-8 CSV, first sheet, headers in row 1, values only. Keep IDs as text. Candidate columns must include intern_id, intern_full_name and job_id. Each intern_id must be unique. Jobs require a unique job_id. Use real Excel dates or YYYY-MM-DD. Use simple flat lists without embedded objects. Total request limit is 20 MB.
 - The downloaded copy uses generation_status, generated_at (local time with offset), error_reason, file_name and template_used. To regenerate one changed row, set its status to Pending. The checkbox reruns all Generated rows, even across templates. Use separate copies for different document types. The program does not synchronize across computers or change your input file.
-- Run locally on a trusted computer with trusted files. No login or SQL service. Only the company profile, library templates and source mappings are saved by the app under local/. Do not add populated letters to the library or distribute that folder. Input rows and generated documents are held in process memory. Clear the current batch after downloading, or stop the process to clear all batches. Batches expire after one hour and are removed on the next request. Manage downloads separately.
+- Run locally on a trusted computer with trusted files. No login or SQL service. Only the company profile, library templates and source mappings are saved by the app under local/. Do not add populated letters to the library or distribute that folder. Input rows and generated documents are held in process memory. Delete batches after downloading, or stop the process to clear all of them. Each Generate click creates a numbered, timestamped batch listed under Results. Batches expire one hour after generation and are removed on the next request. Manage downloads separately.
 - Run python -m unittest -v to test in a temporary settings directory.
 
 ## V4 · Database and results
 
 - Company profile is optional. Missing profile fields appear blank in letters. Review before use. Use sample profile and Clear all only edit the form. Reload to discard unsaved changes. Save profile commits the form, including blank values.
-- Mapping still opens after upload. Reload Results or reopen the same address in the same browser session and click Results for the latest completed batch. Results expire one hour after upload, on Clear batch or when Python stops.
-- For optional reuse, on Home choose Candidates.xlsx and Jobs.xlsx, check Save this file to Database for each file and set its password (12 or more characters) in the dialog. Wait for Saved to Database on each card. Reload Home and click Use saved list on each card with its original password. The × button clears only the current selection. Manage saved copies and view timestamps in Database. Choose by filename in the Home popup or the Database dropdown. A new filename creates a separate list. On Home, saving the same filename requires the original password and replacement confirmation. In Database use Save new list for a unique name or Replace selected to update only the selected file. Filenames are visible without a password. Avoid personal details in names. Older copies without filenames appear as Legacy entries.
-- Each list has one AES-GCM encrypted copy in browser IndexedDB. Use the same browser profile and exact address, including port. Copies survive app restarts in regular browsing. There is no password recovery. Clearing site data or Remove removes saved copies. Clear batch does not delete them.
-- To keep statuses, choose the downloaded updated Excel under Candidate list and click Replace selected. Use, Replace and Remove require the original password for that list. Replacement keeps the same password. There is no automatic sync.
+- Mapping still opens after upload. Reload Results or reopen the same address in the same browser session and click Results to see the batch history. Batches expire one hour after generation, on Delete this batch or when Python stops.
+- For optional reuse, on Home choose Candidates.xlsx and Jobs.xlsx and check Save this file to Database, or drop files on the cards in Database. Saved filenames must be unique, ignoring case. Click a row to make it Active, then Use on Home.
+- One database password (12 or more characters) protects every saved list. You set it with the first file and unlock once. It locks on refresh, on closing the page, after 10 minutes of inactivity or with Lock now. Delete asks you to confirm. Forgot password erases all saved lists.
+- Each list has one AES-GCM encrypted copy in browser IndexedDB. Use the same browser profile and exact address, including port. Copies survive app restarts in regular browsing. There is no password recovery. Clearing site data removes saved copies. Deleting a batch does not delete them.
+- To keep statuses, add the downloaded updated Excel under Candidate list in Database. There is no automatic sync.
 - Use a trusted private device. Other people using the same browser session can see loaded files and active results. Company settings, custom templates, saved mappings and downloads are not encrypted by this feature. Keep local/ private. Do not expose this app on a network.
 
 ## Repeat confirmation
@@ -53,4 +54,4 @@ For matching candidate and job data, the app compares the last run that generate
 
 Changes to either list suppress the history prompt. Row order, filenames and candidate status columns are ignored. Saved lists and direct uploads share the same check. The Excel skip rules and explicit Regenerate confirmation still apply.
 
-The same browser profile and site address remember up to 500 list combinations using fingerprints, without raw values in the history. Prior V4 records with only a template fingerprint allow template comparison only until the next successful run. Clear batch preserves history. Clearing site data removes history and saved lists. With storage blocked, history lasts only on the open page. Saved spreadsheets are not automatically overwritten.
+The same browser profile and site address remember up to 500 list combinations using fingerprints, without raw values in the history. Prior V4 records with only a template fingerprint allow template comparison only until the next successful run. Deleting a batch preserves history. Clearing site data removes history and saved lists. With storage blocked, history lasts only on the open page. Saved spreadsheets are not automatically overwritten.
