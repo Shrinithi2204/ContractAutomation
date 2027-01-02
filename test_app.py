@@ -1,16 +1,79 @@
+"""Automated tests for the contract filler.
+
+Covers document generation and downloads, company profile handling, batch
+history, retries and the template library. Run with: python -m unittest
+"""
+
 import io
 import tempfile
 import unittest
 from pathlib import Path
+from xml.sax.saxutils import escape
 from zipfile import ZipFile
 
 import app
+from data_generator import generate_datasets
 from openpyxl import load_workbook
 
-SAMPLES = app.BASE/'samples'
+RECORDS = 10
+PROFILE = {
+    'company_name':'Orchard Demo Labs Pte. Ltd.',
+    'company_address':'10 Example Walk, Singapore',
+    'hr_representative_name':'Riley Tan',
+    'hr_representative_title':'People Operations Manager',
+    'hr_email':'internships@example.com',
+    'governing_jurisdiction':'Singapore',
+    'dispute_venue':'Singapore',
+}
+
+
+def rows_by_header(raw):
+    sheet = load_workbook(io.BytesIO(raw)).active
+    headers = [c.value for c in sheet[1]]
+    return [dict(zip(headers,[c.value for c in row])) for row in sheet.iter_rows(min_row=2)]
+
+
+def with_template_columns(raw):
+    """The templates also use reply_by and test_id, which the generator does not make."""
+    book = load_workbook(io.BytesIO(raw))
+    sheet = book.active
+    reply, test = sheet.max_column+1, sheet.max_column+2
+    sheet.cell(1,reply,'reply_by')
+    sheet.cell(1,test,'test_id')
+    for row in range(2,sheet.max_row+1):
+        sheet.cell(row,reply,'January 22, 2027')
+        sheet.cell(row,test,f'TEST-{row}')
+    buf = io.BytesIO()
+    book.save(buf)
+    return buf.getvalue()
+
+
+def mixed_copy(raw):
+    """Six good rows, three with errors, and one already generated."""
+    book = load_workbook(io.BytesIO(raw))
+    sheet = book.active
+    column = {c.value:c.column for c in sheet[1]}
+    status = sheet.max_column+1
+    sheet.cell(1,status,'generation_status')
+    sheet.cell(8,column['job_id'],'JOB-MISSING')
+    sheet.cell(9,column['stipend_amount']).value = None
+    sheet.cell(10,column['end_date'],'January 1, 2026')
+    sheet.cell(11,status,'Generated')
+    buf = io.BytesIO()
+    book.save(buf)
+    return buf.getvalue()
 
 
 class BatchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # A fixed seed gives the same fictional data on every run.
+        with tempfile.TemporaryDirectory() as folder:
+            interns, jobs = generate_datasets(RECORDS,folder,seed=42)
+            cls.candidates = with_template_columns(interns.read_bytes())
+            cls.jobs = jobs.read_bytes()
+        cls.mixed = mixed_copy(cls.candidates)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -19,12 +82,12 @@ class BatchTests(unittest.TestCase):
         self.addCleanup(app.BATCHES.clear)
         app.LOCAL = Path(folder.name)
         self.client = app.app.test_client()
-        self.client.post('/profile',data=app.load(SAMPLES/'company.json'))
+        self.client.post('/profile',data=PROFILE)
 
-    def batch(self, source='Candidates', key='template3', retry=False):
-        raw = (SAMPLES/(source+'.xlsx')).read_bytes() if isinstance(source,str) else source
+    def batch(self, source=None, key='template3', retry=False):
+        raw = source or self.candidates
         r=self.client.post('/upload',data={'key':key,'candidates':(io.BytesIO(raw),'list.xlsx'),
-            'jobs':(io.BytesIO((SAMPLES/'Jobs.xlsx').read_bytes()),'jobs.xlsx')})
+            'jobs':(io.BytesIO(self.jobs),'jobs.xlsx')})
         self.assertIn(b'mapping-form',r.data)
         sid=next(reversed(app.SESSIONS))
         d=app.SESSIONS[sid]
@@ -37,8 +100,8 @@ class BatchTests(unittest.TestCase):
         self.bid=next(reversed(app.BATCHES))
         b=app.BATCHES[self.bid]
         needs_excel = any(item['status'] != 'Generated' for item in b['report'])
-        self.assertEqual(b'Download updated Excel' in r.data, needs_excel)
-        guidance = b'Download the updated Excel file to review errors, correct any issues, and re-upload it without regenerating previously completed documents. ' if needs_excel else b''
+        self.assertEqual(b'>Download Status</a>' in r.data, needs_excel)
+        guidance = b'Download Status file to review errors, correct any issues, and re-upload it without regenerating previously completed documents. ' if needs_excel else b''
         self.assertIn(b'<p>' + guidance + b'Each batch stays available in this browser for one hour while the app runs.</p>', r.data)
         self.assertEqual(b'Download all DOCX' in r.data, bool(b['contracts']))
         return sid,b
@@ -54,8 +117,10 @@ class BatchTests(unittest.TestCase):
             doc=z.read(first)
             self.assertFalse(app.find_tags(doc))
             xml=ZipFile(io.BytesIO(doc)).read('word/document.xml')
-            for text in [b'Mina Tan',b'Data Analyst Intern',b'Orchard Demo Labs']:
-                self.assertIn(text,xml)
+            person = rows_by_header(self.candidates)[0]
+            job = next(j for j in rows_by_header(self.jobs) if j['job_id']==person['job_id'])
+            for text in [person['intern_full_name'],job['job_title'],PROFILE['company_name']]:
+                self.assertIn(escape(text).encode(),xml)
             self.assertEqual(self.client.get(url+'/'+first).data,doc)
             selected=self.client.post(url+'/selected',data={'filename':first})
             self.assertEqual(ZipFile(io.BytesIO(selected.data)).namelist(),[first])
@@ -82,7 +147,7 @@ class BatchTests(unittest.TestCase):
     def test_batch_history(self):
         self.batch()
         first=self.bid
-        self.batch('Candidates_mixed')
+        self.batch(self.mixed)
         second=self.bid
         html=self.client.get('/?view=results').data
         self.assertIn(b'Batch 2 summary',html)
@@ -96,20 +161,22 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(list(app.BATCHES),[first])
 
     def test_retry(self):
-        sid,d=self.batch('Candidates_mixed')
+        sid,d=self.batch(self.mixed)
         self.assertEqual(len(d['contracts']),6)
         raw=self.client.get('/status/'+self.bid).data
         book=load_workbook(io.BytesIO(raw))
         sheet=book.active
-        self.assertEqual([c.value for c in sheet['D'][1:]],['Generated']*6+['Error']*3+['Generated'])
-        sheet['B8']='J01'
-        sheet['H9']=1400
-        sheet['F10']=sheet['F2'].value
+        column={c.value:c.column for c in sheet[1]}
+        self.assertEqual([r['generation_status'] for r in rows_by_header(raw)],['Generated']*6+['Error']*3+['Generated'])
+        sheet.cell(8,column['job_id'],sheet.cell(2,column['job_id']).value)
+        sheet.cell(9,column['stipend_amount'],sheet.cell(2,column['stipend_amount']).value)
+        sheet.cell(10,column['end_date'],sheet.cell(2,column['end_date']).value)
+        sheet.cell(10,column['start_date'],sheet.cell(2,column['start_date']).value)
         fixed=io.BytesIO()
         book.save(fixed)
         _,again=self.batch(fixed.getvalue())
         self.assertEqual(len(again['contracts']),3)
-        self.assertEqual(load_workbook(io.BytesIO(again['xlsx'])).active['W2'].value,sheet['W2'].value)
+        self.assertEqual(rows_by_header(again['xlsx'])[0]['generated_at'],sheet.cell(2,column['generated_at']).value)
         self.assertEqual(len(self.batch(again['xlsx'])[1]['contracts']),0)
         self.assertEqual(len(self.batch(again['xlsx'],retry=True)[1]['contracts']),10)
 

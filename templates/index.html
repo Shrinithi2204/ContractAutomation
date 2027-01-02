@@ -207,7 +207,7 @@
       {% set show_excel = report is defined and report|rejectattr('status','equalto','Generated')|list|length > 0 %}
       <div class="page-heading">
         <h1 id="results-title" tabindex="-1">Results</h1>
-        <p>{% if show_excel %}Download the updated Excel file to review errors, correct any issues, and re-upload it without regenerating previously completed documents. {% endif %}Each batch stays available in this browser for one hour while the app runs.</p>
+        <p>{% if show_excel %}Download Status file to review errors, correct any issues, and re-upload it without regenerating previously completed documents. {% endif %}Each batch stays available in this browser for one hour while the app runs.</p>
       </div>
       {{ feedback('results') }}
       {% if report is defined %}
@@ -235,7 +235,7 @@
             <p><strong>Left blank on every document</strong> {{ blank_tags|join(', ') }}</p>
           </div>
         {% endif %}
-        <div class="actions exports">{% if contracts %}<a class="button button--primary" href="/download/{{ bid }}">Download all DOCX (ZIP)</a>{% endif %}{% if show_excel %}<a class="button button--secondary" href="/status/{{ bid }}">Download updated Excel</a>{% endif %}</div>
+        <div class="actions exports">{% if contracts %}<a class="button button--primary" href="/download/{{ bid }}">Download all DOCX (ZIP)</a>{% endif %}{% if show_excel %}<a class="button button--secondary" href="/status/{{ bid }}">Download Status</a>{% endif %}</div>
         <section class="card results-card" data-created="{{ contracts|length }}" aria-labelledby="batch-title">
           <div class="card-heading">
             <div>
