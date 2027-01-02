@@ -1,6 +1,6 @@
-# Internship Documents · OP V4
+# Internship Documents
 
-Generate Word documents for approved interns. The program links each candidate to a role by job_id. It does not select candidates or send emails.
+Generate Word internship documents for approved candidates. The program links each candidate to a role by job_id. It does not select candidates or send emails.
 
 ## Run on a Mac (Python 3.10 or later)
 
@@ -44,7 +44,6 @@ In the downloaded copy, set B8 to J01, H9 to 1400 and F10 to 2027-07-30. Save an
 - Mapping still opens after upload. Reload Results or reopen the same address in the same browser session and click Results to see the batch history. Batches expire one hour after generation, on Delete this batch or when Python stops.
 - For optional reuse, on Home choose Candidates.xlsx and Jobs.xlsx and check Save this file to Database, or drop files on the cards in Database. Saved filenames must be unique, ignoring case. Click a row to make it Active, then Use on Home.
 - One database password (12 or more characters) protects every saved list. You set it with the first file and unlock once. It locks on refresh, on closing the page, after 10 minutes of inactivity or with Lock now. Delete asks you to confirm. Forgot password erases all saved lists.
-- Files saved with their own password are marked Old password. Use on Home asks for that password once and moves the file to the database password.
 - Each list has one AES-GCM encrypted copy in browser IndexedDB. Use the same browser profile and exact address, including port. Copies survive app restarts in regular browsing. There is no password recovery. Clearing site data removes saved copies. Deleting a batch does not delete them.
 - To keep statuses, add the downloaded updated Excel under Candidate list in Database. There is no automatic sync.
 - Use a trusted private device. Other people using the same browser session can see loaded files and active results. Company settings, custom templates, saved mappings and downloads are not encrypted by this feature. Keep local/ private. Do not expose this app on a network.

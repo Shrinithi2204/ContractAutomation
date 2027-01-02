@@ -123,7 +123,7 @@
     const saved=[...menu.options].filter(o=>o.value).map(o=>o.value);
     const records=await Promise.all(saved.map(get));
     if(menu.value!==id) return;
-    list(slot,new Set(saved.filter((_,i)=>records[i] && !records[i].v)));
+    list(slot);
     const dates=records.filter(Boolean).map(r=>r.date);
     slot.querySelector('.state').textContent=dates.length?
       dates.length+' saved · Last saved '+new Date(Math.max(...dates)).toLocaleString():'No saved list';
@@ -133,7 +133,7 @@
   const fileIcon=icon('M14 3H6v18h12V7zm0 0v4h4M9 13h6M9 17h6');
   const trashIcon=icon('M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5');
   // One row per saved file. The hidden select still holds which one is active.
-  function list(slot,old=new Set()) {
+  function list(slot) {
     const kind=slot.dataset.slot;
     const menu=slot.querySelector('select');
     slot.querySelector('.file-list').replaceChildren(...[...menu.options].filter(o=>o.value).map(o=>{
@@ -148,10 +148,9 @@
       const name=document.createElement('span');
       name.textContent=fileName(kind,o.value);
       pick.append(name);
-      for(const text of [active && 'Active',old.has(o.value) && 'Old password']) {
-        if(!text) continue;
+      if(active){
         const badge=document.createElement('em');
-        badge.textContent=text;
+        badge.textContent='Active';
         pick.append(badge);
       }
       pick.onclick=()=>{
@@ -290,20 +289,6 @@
     record.data=await crypto.subtle.encrypt(params(kind,record),vault.key,bytes);
     return record;
   }
-  // Files saved before there was one password still need their own, once.
-  async function openOld(kind,id,record,title,verb,danger) {
-    let bytes=null;
-    const answer=await ask({
-      title,verb,danger,secret:true,
-      info:'“'+fileName(kind,id)+'” was saved with its own password. Enter that old password.',
-      submit:async secret=>{
-        const key=await derive(secret,record.salt);
-        try { bytes=await crypto.subtle.decrypt(params(kind,record),key,record.data); }
-        catch { return 'Incorrect password for this file. The saved copy is unchanged.'; }
-      }
-    });
-    return answer===true?bytes:null;
-  }
   async function run(slot,op) {
     const kind=slot.dataset.slot;
     const label=slot.querySelector('h2').textContent;
@@ -343,23 +328,13 @@
     const record=await get(id);
     if(!record) return message('List unavailable. Please select again.',true);
     if(op==='delete') {
-      const title='Delete · '+label;
-      if(!record.v) {
-        if(!await openOld(kind,id,record,title,'Delete',true)) return;
-      } else if(await ask({title,verb:'Delete',danger:true,submit:async ()=>{},
+      if(await ask({title:'Delete · '+label,verb:'Delete',danger:true,submit:async ()=>{},
           info:'Delete “'+fileName(kind,id)+'”? Results and downloads will remain.'})!==true) return;
       await write(id,null,record);
       if(loaded[kind]===id) select(kind,null);
       return message(label+' deleted.');
     }
-    let bytes;
-    if(record.v) bytes=await crypto.subtle.decrypt(params(kind,record),vault.key,record.data);
-    else {
-      bytes=await openOld(kind,id,record,'Move to database password','Unlock and move');
-      if(!bytes) return;
-      const {salt,data,iv,...info}=record;
-      await write(id,await seal(kind,info,bytes),record);
-    }
+    const bytes=await crypto.subtle.decrypt(params(kind,record),vault.key,record.data);
     select(kind,new File([bytes],record.name || kind+'.'+record.ext));
     loaded[kind]=slot.dataset.prefer=id;
     source[kind]='Loaded from Database';
