@@ -1,9 +1,9 @@
 """
 Synthetic Internship Dataset Generator
 -------------------------------------
-Creates two CSV files:
-  1. intern_candidates_generated.csv  (100 records)
-  2. job_descriptions_generated.csv   (100 records)
+Creates two Excel files:
+  1. intern_candidates_generated.xlsx  (100 records)
+  2. job_descriptions_generated.xlsx   (100 records)
 
 The column names and order match the supplied example CSV files.
 All generated people, contact details, ID numbers, and records are fictional.
@@ -12,14 +12,16 @@ Run:
     python data_generator.py
 
 Optional:
-    python data_generator.py --records 100 --seed 42 --output-dir generated_data
+    python data_generator.py --records 100 --seed 42 --output-dir samples
 """
 
 import argparse
-import csv
 import random
 from datetime import date, timedelta
 from pathlib import Path
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font
 
 
 INTERN_FIELDS = [
@@ -455,7 +457,7 @@ def make_intern_records(record_count, job_records, rng):
             "intern_id": f"INT-2027-{index + 1:03d}",
             "job_id": job["job_id"],
             "intern_full_name": f"{first_name} {last_name}",
-            "intern_id_number": synthetic_id_number,
+            "intern_id_number": str(synthetic_id_number),  # text, so Excel keeps all 16 digits
             "intern_address": address,
             "intern_email": email,
             "intern_phone": f"+62 800-000-{index + 1:04d}",
@@ -476,12 +478,22 @@ def make_intern_records(record_count, job_records, rng):
     return interns
 
 
-def write_csv(file_path, fieldnames, records):
-    """Write UTF-8 CSV while preserving the exact field order."""
-    with file_path.open("w", newline="", encoding="utf-8-sig") as csv_file:
-        writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(records)
+def write_xlsx(file_path, fieldnames, records):
+    """Write one Excel sheet while preserving the exact field order."""
+    book = Workbook()
+    sheet = book.active
+    sheet.append(fieldnames)
+    for record in records:
+        sheet.append([record[name] for name in fieldnames])
+
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+        sheet.column_dimensions[cell.column_letter].width = max(18, len(cell.value) + 2)
+    for row in sheet.iter_rows(min_row=2):
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+    sheet.freeze_panes = "A2"
+    book.save(file_path)
 
 
 def generate_datasets(record_count=100, output_dir=".", seed=None):
@@ -496,11 +508,11 @@ def generate_datasets(record_count=100, output_dir=".", seed=None):
     jobs = make_job_records(record_count, rng)
     interns = make_intern_records(record_count, jobs, rng)
 
-    jobs_file = output_path / "job_descriptions_generated.csv"
-    interns_file = output_path / "intern_candidates_generated.csv"
+    jobs_file = output_path / "job_descriptions_generated.xlsx"
+    interns_file = output_path / "intern_candidates_generated.xlsx"
 
-    write_csv(jobs_file, JOB_FIELDS, jobs)
-    write_csv(interns_file, INTERN_FIELDS, interns)
+    write_xlsx(jobs_file, JOB_FIELDS, jobs)
+    write_xlsx(interns_file, INTERN_FIELDS, interns)
 
     # Basic validation before reporting success.
     assert len(jobs) == record_count
@@ -514,13 +526,13 @@ def generate_datasets(record_count=100, output_dir=".", seed=None):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Generate synthetic intern-candidate and job-description CSV files."
+        description="Generate synthetic intern-candidate and job-description Excel files."
     )
     parser.add_argument(
         "--records",
         type=int,
         default=100,
-        help="Number of rows to generate in EACH CSV (default: 100).",
+        help="Number of rows to generate in EACH file (default: 100).",
     )
     parser.add_argument(
         "--seed",
@@ -530,8 +542,8 @@ def main():
     )
     parser.add_argument(
         "--output-dir",
-        default="generated_data",
-        help="Folder in which the CSV files will be saved (default: generated_data).",
+        default=Path(__file__).parent / "samples",
+        help="Folder in which the Excel files will be saved (default: samples).",
     )
     args = parser.parse_args()
 

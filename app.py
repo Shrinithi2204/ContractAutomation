@@ -1,4 +1,10 @@
-"""Automated intern contract filler.  Run with:  python app.py"""
+"""Main web app for the intern contract filler. Run with: python app.py
+
+Handles uploading candidate and job lists, field mapping, filling Word
+templates, batch history and downloads, the company profile and the
+template library.
+"""
+
 from openpyxl import load_workbook
 import io
 import hashlib
@@ -380,7 +386,7 @@ def generate(sid):
         try:
             raw = prepare(row,d)
             stem = re.sub(r'[^\w-]+','_',row['intern_id']+'_'+row['intern_full_name'])[:55]
-            filename = f'{i:04d}_{stem}.docx'
+            filename = f'{i-1:04d}_{stem}.docx'
             contracts[filename] = raw
             item.update(status='Generated',filename=filename)
         except ValueError as e:

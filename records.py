@@ -1,4 +1,9 @@
-"""Read flat HR tables and update a copy of the candidate workbook."""
+"""Spreadsheet helpers for HR data.
+
+Reads candidate and job tables from CSV or XLSX files, and builds an updated
+copy of the candidate workbook showing each row's generation status.
+"""
+
 import csv
 import io
 from datetime import date, datetime
